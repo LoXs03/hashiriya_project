@@ -79,6 +79,8 @@ html{touch-action:none}
 .pedals .gas::after,.pedals .ck::after{inset:calc(var(--split)/-2) calc(var(--gap)/-2)}
 .aux{grid-area:aux;display:flex;align-items:flex-end;gap:var(--gap);margin-bottom:var(--gap)}
 .gearbtn{width:calc(var(--k)*.62);height:calc(var(--k)*.62);border-radius:18px;background:rgba(20,23,28,.30);border-color:rgba(244,241,232,.16);font-size:clamp(14px,3.8vmin,20px);letter-spacing:0;color:rgba(244,241,232,.7)}
+.gearbtn small{display:block;font-size:8px;line-height:1;opacity:.6}
+.gearbtn{flex-direction:column;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .gearbtn.rev{color:#f0c9bd;border-color:rgba(217,87,58,.4);background:rgba(217,87,58,.14)}
 .hb{width:calc(var(--k)*.95);height:calc(var(--k)*.62);padding:0 6px;border-color:rgba(217,87,58,.24)}
 .steer .key,.pedals .key{color:rgba(244,241,232,.68)}
@@ -238,7 +240,9 @@ html{touch-action:none}
         <dt>← →</dt><dd>Braquer</dd>
         <dt>↑ ou W</dt><dd>Accélérer</dd>
         <dt>↓ ou S</dt><dd>Freiner</dd>
-        <dt>E</dt><dd>Boîte : D (avant) ou R (marche arrière)</dd>
+        <dt>E</dt><dd>Boîte auto : D ou R (appui court sur le bouton)</dd>
+        <dt>M</dt><dd>Auto / manuel (appui long)</dd>
+        <dt>V B</dt><dd>Manuel : monter, descendre (balayer l’accélérateur, le frein ou le bouton)</dd>
         <dt>Espace</dt><dd>Frein à main</dd>
         <dt>F</dt><dd>Clutch kick</dd>
         <dt>G</dt><dd>Ouvrir ou fermer le garage</dd>
@@ -371,7 +375,7 @@ function newCar(x,z,psi){
   return {x:x,z:z,psi:psi,u:0,v:0,w:0,axf:0,ayf:0,beta:0,delta:0,rearSlide:0,frontSlide:0,spin:0,speed:0,gear:0,shT:9,
     shD:0,shR:0,ckS:0,ckRpm:0,wr:0,wL:0,wR:0,wFL:0,wFR:0,wq:[0,0,0,0],al:[0,0,0,0],tq:[55,55,55,55],slipV:[0,0,0,0],kap:[0,0,0,0],Fz:[0,0,0,0],cap:[0,0,0,0],gtq:[0,0,0,0],
     ckT:0,ckRpm:0,ckJ:0,ckWas:0,kNq:[1,1,1,1],zr:[0,0,0,0],sus:[0,0,0,0],dNs:[0,0,0,0],aF:0,aR:0,alF:0,tcF:0,
-    heave:0,hv:0,phi:0,phid:0,th:0,thd:0,ax2:0,ay2:0,boost:0,thF:55,thR:55,tE:TAMB,pEng:0,rpm:900,kN:1,limCut:0};
+    heave:0,hv:0,phi:0,phid:0,th:0,thd:0,ax2:0,ay2:0,boost:0,thF:55,thR:55,tE:TAMB,pEng:0,rpm:900,kN:1,limCut:0,dnT:0,dnTq:0};
 }
 
 /* Courbe d'adhérence latérale (formule magique allégée) : pic vers 8° de dérive, ~0,84 du pic à 57°. */
@@ -493,7 +497,19 @@ function stepCar(c,inp,dt){
   /* le rapport suit la vitesse réelle au décollage, puis le régime des roues motrices (patinage en drift compris) */
   const veq=Math.max(0,u)+Math.max(0,Math.max(u,vw)-Math.max(0,u))*smooth(7,12,speed);
   const rpmK=veq/rw*P.gr[c.gear]*P.fdr*9.549;
-  if(stand||inp.rev){c.gear=0;c.shT=9;}
+  if(inp.man){
+    const g=Math.max(0,inp.sel-1);                          // rapport choisi par le pilote, sans protection de régime
+    if(inp.rev||inp.sel===0){c.gear=g;c.shT=9;c.dnT=0;}
+    else{
+      if(g!==c.gear){
+        const nr=Math.max(0,wr)*P.gr[g]*P.fdr*9.549;
+        if(g>c.gear){c.dnT=0;}
+        else if(nr>c.rpm+300){c.dnTq=Math.min(230,P.Ie*(nr-c.rpm)*0.10472/0.25);c.dnT=0.25;}   // à-coup d'embrayage : le moteur est relancé par les roues
+        c.shD=g>c.gear?1:-1;c.shR=c.rpm;c.shT=0;c.gear=g;
+      }else if(c.shT<SHIFT)c.shT+=dt;
+    }
+  }
+  else if(stand||inp.rev){c.gear=0;c.shT=9;}
   else{
     if(c.shT<SHIFT)c.shT+=dt;
     else if(!ckIn&&!ckOut&&!c.ckS&&rpmK>P.up&&c.gear<P.gr.length-1&&!(thr>0.3&&Math.abs(c.beta)>0.25)&&Math.max(0,u)/rw*P.gr[c.gear+1]*P.fdr*9.549>P.dn+300){c.gear++;c.shT=0;c.shD=1;c.shR=c.rpm;}   // pas de montée si le rapport suivant ferait aussitôt rétrograder (patinage au décollage)
@@ -545,7 +561,11 @@ function stepCar(c,inp,dt){
     if((thr<0.98||!fuel)&&lock>0.5&&kinRpm>P.idle*1.15)Tb=(1-thr*fuel)*P.ebk*clamp(kinRpm/6000,0.3,1.3);   // frein moteur
     if(lock>0.5&&kinRpm>P.lim)Tb+=P.ebk*clamp(kinRpm/6000,0.3,1.5)*3*smooth(P.lim,P.lim+600,kinRpm);   // le moteur ne peut pas être emballé au-delà du rupteur
     Tw=(T-Tb)*G*P.eff*cutF;
-    if(ckIn){                                        // embrayage ouvert : rien aux roues, le moteur prend des tours (rupteur)
+    if(c.dnT>0){c.dnT-=dt;if(wr*rw>0.3*u&&wr>1)Tw-=c.dnTq*(1-0.6*thr)*G*P.eff;}
+    if(inp.man&&inp.sel===0){                        // point mort : rien aux roues ; en enclenchant, l'embrayage patine comme au relâchement
+      const q=thr>0.05&&fuel?tqAt(P.tq,c.ckRpm)*thr*engF:-P.ebk;
+      c.ckRpm=Math.max(P.idle,(c.ckS?c.ckRpm:c.rpm)+q/P.Ie*9.549*dt);c.rpm=c.ckRpm;c.ckS=1;Tw=0;Ieff=P.Iw;
+    }else if(ckIn){                                  // embrayage ouvert : rien aux roues, le moteur prend des tours (rupteur)
       c.ckRpm+=(fuel?tqAt(P.tq,c.ckRpm)*engF:-P.ebk)/P.Ie*9.549*dt;c.rpm=c.ckRpm;c.ckS=1;Tw=0;
     }else if(c.ckS){
       /* relâchement : l'embrayage patine tant que le moteur tourne plus vite que la boîte. Il transmet au plus sa capacité,
@@ -582,7 +602,12 @@ function stepCar(c,inp,dt){
   const ThbW=hb*P.handbrake*rw*0.5;
   const Tbq=[brake*P.biasF*0.5*rw,brake*P.biasF*0.5*rw,0,0];
   Tbq[2]=Tbq[3]=Math.min(brake*(1-P.biasF)*0.5*rw,0.92*c.cap[2]*rw)+ThbW;
-  if(am!==2){Tbq[0]=Math.min(Tbq[0],0.93*c.cap[0]*rw);Tbq[1]=Math.min(Tbq[1],0.93*c.cap[1]*rw);}   // ABS ou réglage d'origine : le frein avant ne dépasse pas l'adhérence
+  if(am!==2){                                                // bon pilote : à la limite sans bloquer, il relâche la pédale dès qu'il braque ou que l'arrière glisse
+    let lat=0;for(let i=0;i<4;i++)lat=Math.max(lat,Math.min(1,Math.abs(Math.tan(c.al[i]))*7.09));
+    const steerUse=Math.min(1,Math.abs(inp.steer));                  // il anticipe dès le coup de volant
+    const use=Math.max(lat,0.85*steerUse),k=Math.sqrt(1-0.75*use*use);
+    for(let i=0;i<4;i++){const r=i<2?0.93:1-0.5*use;Tbq[i]=Math.min(Tbq[i],(i<2?0.93*k:0.92*k*r)*c.cap[i]*rw+(i>1?ThbW:0));}
+  }   // ABS ou réglage d'origine : le frein avant ne dépasse pas l'adhérence
 
   /* Direction des roues avant : braquage volant + géométrie d'Ackermann (la roue intérieure braque davantage) */
   /* Direction des roues avant : braquage volant + géométrie d'Ackermann (la roue intérieure braque davantage).
@@ -938,6 +963,18 @@ function collideWall(c){
   murTouch=true;
 }
 
+/* ---- Suite après le muret : gauche serré (rayon 14 m) puis long droite (rayon 44 m) qui passe à 6 m du grillage et finit
+   au centre de la largeur ; la voiture roule entre ces plots et le grillage, un plot tous les 13 m ---- */
+(function(){
+  const R1=14,R2=44,cx2=15-Math.sqrt((R1+R2)*(R1+R2)-R1*R1),a1=Math.atan2(R1,cx2-15),a2=a1-Math.PI;
+  const L1=R1*(a1-Math.PI/2),L=L1+R2*(a2+Math.PI);
+  for(let i=1;i<=11;i++){
+    const d=i*L/11;let x,z;
+    if(d<L1){const t=Math.PI/2+d/R1;x=15+R1*Math.cos(t);z=-R1+R1*Math.sin(t);}
+    else{const t=a2-(d-L1)/R2;x=cx2+R2*Math.cos(t);z=R2*Math.sin(t);}
+    const c={x0:x,z0:z,s:{d:0,k:0,r:2}};restCone(c);CONES.push(c);WALL_SOLIDS.push(c.s);
+  }
+})();
 /* choc voiture (rectangle 4,2 x 1,62 m) contre plot, puis vol, glissade et bascule */
 function stepCones(car,dt){
   const cp=Math.cos(car.psi),sp=Math.sin(car.psi);
@@ -991,8 +1028,8 @@ for(let j=0;j<20;j++)for(let i=0;i<10;i++){
   QAT[t].push(x0,z0,x0+20,z0,x0+20,z0+5,x0,z0+5);
 }
 
-/* Départ : bout ouest, plein est (environ 190 m d'élan) */
-const START=[-92,0,0];
+/* Départ : côté gauche de la piste, plein est, face au virage des plots */
+const START=[-40,35,0];
 
 /* ================= Rendu : projection perspective maison sur Canvas 2D ================= */
 const cv=document.getElementById('scene');
@@ -1155,7 +1192,15 @@ function slipLevel(c){
   return k;
 }
 let slipS=0;                               // niveau lissé : la fumée monte et retombe progressivement
+/* Glisse franche d'une roue avant (sous-virage marqué, roue bloquée) : vitesse de glissement élevée ET angle / taux de glissement d'au moins 7° à 13° */
+function frontLevel(c,i){
+  if(c.speed<3)return 0;
+  const v=c.slipV[i];
+  return smooth(2.0,6.5,v)*smooth(0.12,0.23,v/Math.max(c.speed,3));
+}
+const slipF=[0,0];
 function updateSlip(dt){
+  for(let i=0;i<2;i++){const f=frontLevel(car,i);slipF[i]+=(f-slipF[i])*(1-Math.exp(-dt*(f>slipF[i]?6:3)));}
   const t=slipLevel(car);
   slipS+=(t-slipS)*(1-Math.exp(-dt*(t>slipS?4.5:2.5)));
 }
@@ -1163,39 +1208,38 @@ function updateSlip(dt){
 /* Traces « gravées » : deux pistes (roues arrière) de 2000 segments, découpées en blocs de 16 (boîte englobante pour
    écarter d'un coup ce qui est hors champ). Une case de 30 cm déjà gommée dans la même direction n'est pas réécrite :
    repasser au même endroit (donuts) ne coûte rien. */
-const SKID_MAX=4000,SKID_W=2000,SKID_B=16;
+const SKID_MAX=8000,SKID_W=2000,SKID_B=16;
 const skids=new Float32Array(SKID_MAX*4);
 const skidOk=new Uint8Array(SKID_MAX);
 const skidCell=new Int32Array(SKID_MAX);                      // case occupée par le segment (+1)
 const skidBox=new Float32Array(SKID_MAX/SKID_B*4);             // xmin, zmin, xmax, zmax
 const GUM=new Uint8Array(668*335*4);                           // 200 x 100 m, cases de 0,3 m, 4 orientations
-const skidN=[0,0];
-const skidLast=[{ok:false,x:0,z:0},{ok:false,x:0,z:0}];
-function clearSkids(){skidOk.fill(0);skidCell.fill(0);GUM.fill(0);skidN[0]=skidN[1]=0;skidLast[0].ok=false;skidLast[1].ok=false;}
-function addSkid(w,x0,z0,x1,z1,hot){
+const skidN=[0,0,0,0];
+const skidLast=[0,1,2,3].map(function(){return{ok:false,x:0,z:0};});
+function clearSkids(){skidOk.fill(0);skidCell.fill(0);GUM.fill(0);skidN.fill(0);skidLast.forEach(function(l){l.ok=false;});}
+function addSkid(w,x0,z0,x1,z1,lv){          // lv : 1 et 2 avant (pâle, marquée), 3 et 4 arrière (froide, chaude)
   const cx=clamp(((x0+x1)/2+100)/0.3|0,0,667),cz=clamp(((z0+z1)/2+50)/0.3|0,0,334);
   const dir=Math.round(Math.atan2(z1-z0,x1-x0)/(Math.PI/4))&3,cell=(cz*668+cx)*4+dir;
-  if(GUM[cell]>=(hot?2:1))return;
+  if(GUM[cell]>=lv)return;
   const i=w*SKID_W+skidN[w]%SKID_W,o=i*4,b=(i/SKID_B|0)*4;
   if(skidCell[i])GUM[skidCell[i]-1]=0;
-  GUM[cell]=hot?2:1;skidCell[i]=cell+1;
-  skids[o]=x0;skids[o+1]=z0;skids[o+2]=x1;skids[o+3]=z1;skidOk[i]=hot?2:1;
+  GUM[cell]=lv;skidCell[i]=cell+1;
+  skids[o]=x0;skids[o+1]=z0;skids[o+2]=x1;skids[o+3]=z1;skidOk[i]=lv;
   if(i%SKID_B===0){skidBox[b]=Math.min(x0,x1);skidBox[b+1]=Math.min(z0,z1);skidBox[b+2]=Math.max(x0,x1);skidBox[b+3]=Math.max(z0,z1);}
   else{skidBox[b]=Math.min(skidBox[b],x0,x1);skidBox[b+1]=Math.min(skidBox[b+1],z0,z1);skidBox[b+2]=Math.max(skidBox[b+2],x0,x1);skidBox[b+3]=Math.max(skidBox[b+3],z0,z1);}
   skidN[w]++;
 }
 function emitSkids(){
   const c=car;
-  const sl=slipS>0.30;
   const cp=Math.cos(c.psi),sp=Math.sin(c.psi);
-  for(let w=0;w<2;w++){
-    const L=skidLast[w];
-    if(!sl){L.ok=false;continue;}
-    const lat=w?P.tr*0.5:-P.tr*0.5,lx=-P.b;
+  for(let w=0;w<4;w++){                                     // 0, 1 : arrière ; 2, 3 : avant
+    const L=skidLast[w],fr=w>1,f=fr?slipF[w-2]:0;
+    if(!(fr?f>0.12:slipS>0.30)){L.ok=false;continue;}
+    const lat=fr?P.wy[w-2]:(w?P.tr*0.5:-P.tr*0.5),lx=fr?P.a:-P.b;
     const x=c.x+lx*cp-lat*sp,z=c.z+lx*sp+lat*cp;
     if(!L.ok){L.ok=true;L.x=x;L.z=z;continue;}
     const dx=x-L.x,dz=z-L.z;
-    if(dx*dx+dz*dz>0.25){addSkid(w,L.x,L.z,x,z,c.thR>105);L.x=x;L.z=z;}
+    if(dx*dx+dz*dz>0.25){addSkid(w,L.x,L.z,x,z,fr?(f>0.6?2:1):(c.thR>105?4:3));L.x=x;L.z=z;}
   }
 }
 function drawSkids(){
@@ -1215,7 +1259,7 @@ function drawSkids(){
   }
   const coarse=cost>600?(cost>1200?4:2):1;                    // budget : environ 600 quadrilatères par image
   /* 2) tracé */
-  for(let pass=1;pass<=2;pass++){
+  for(let pass=1;pass<=4;pass++){
     ctx.beginPath();
     let any=false;
     for(let v=0;v<vis.length;v+=2){
@@ -1238,7 +1282,7 @@ function drawSkids(){
         ctx.closePath();any=true;
       }
     }
-    if(any){ctx.fillStyle=pass===2?'rgba(10,11,14,0.40)':'rgba(14,15,18,0.24)';ctx.fill();}   // gomme plus noire quand les pneus sont chauds
+    if(any){ctx.fillStyle=['rgba(14,15,18,0.11)','rgba(14,15,18,0.19)','rgba(14,15,18,0.24)','rgba(10,11,14,0.40)'][pass-1];ctx.fill();}   // gomme plus noire quand les pneus sont chauds
   }
 }
 
@@ -1888,9 +1932,9 @@ const SPR=[mkSprite('rgba(246,246,242,0.95)','rgba(232,232,228,0.42)','rgba(225,
   mkSprite('rgba(196,174,128,0.85)','rgba(180,160,118,0.38)','rgba(170,150,110,0)')];
 let dustAcc=0;
 /* Émet une particule derrière une roue arrière ; type 0 fumée, 1 poussière */
-function emitP(type,lat,k){
+function emitP(type,lat,k,front){
   const c=car,p=smoke[smokeIdx];smokeIdx=(smokeIdx+1)%SMOKE_N;
-  const cp=Math.cos(c.psi),sp=Math.sin(c.psi),lx=-P.b+0.1;
+  const cp=Math.cos(c.psi),sp=Math.sin(c.psi),lx=front?P.a:-P.b+0.1;
   const vx=c.u*cp-c.v*sp,vz=c.u*sp+c.v*cp;
   p.on=true;p.age=0;p.c=type;
   p.x=c.x+lx*cp-lat*sp+(Math.random()-0.5)*0.3;
@@ -1907,6 +1951,8 @@ function emitP(type,lat,k){
   p.y+=ovalInfo(p.x,p.z).h;
 }
 const WIND=[-0.35,0.12];                     // léger vent : la fumée dérive avec lui
+const frontAcc=[0,0];
+function frontLat(i){return P.wy[i];}
 function updateSmoke(dt){
   const c=car;
   updateSlip(dt);
@@ -1915,6 +1961,12 @@ function updateSmoke(dt){
   while(smokeAcc>=1){
     smokeAcc-=1;smokeSide^=1;
     emitP(0,smokeSide?0.7:-0.7,k);
+  }
+  /* fumée avant : seulement en forte glisse ou roue bloquée, plus fine qu'à l'arrière */
+  for(let i=0;i<2;i++){
+    const k_=slipF[i]-0.55;if(k_<=0){frontAcc[i]=0;continue;}
+    frontAcc[i]+=dt*45*k_;
+    while(frontAcc[i]>=1){frontAcc[i]-=1;emitP(0,frontLat(i),k_,true);}
   }
   if(fxOn){
     /* poussière : roues arrière dans l'herbe, en proportion de la vitesse  */
@@ -1945,6 +1997,23 @@ function drawSmoke(p){
 
 /* ================= Caméra de poursuite dynamique ================= */
 const camS={yaw:0,yawV:0,tPrev:0,tRate:0,dist:7.5,h:3,side:0,rev:0,back:0,ready:false};
+/* caméra libre : un doigt sur le décor tourne autour de la voiture (gauche/droite) et règle la hauteur (haut/bas).
+   Retour à la vue de poursuite après 2 s de roulage continu, doigt levé. */
+const orb={yaw:0,pitch:0,id:null,x:0,y:0,move:0};
+cv.addEventListener('pointerdown',function(e){
+  if(orb.id!==null||garageOpen)return;
+  e.preventDefault();orb.id=e.pointerId;orb.x=e.clientX;orb.y=e.clientY;orb.move=0;
+  try{cv.setPointerCapture(e.pointerId);}catch(_){}
+});
+cv.addEventListener('pointermove',function(e){
+  if(e.pointerId!==orb.id)return;
+  orb.yaw=wrapPi(orb.yaw-(e.clientX-orb.x)*7.5/Math.max(innerWidth,innerHeight));
+  orb.pitch=clamp(orb.pitch+(e.clientY-orb.y)*0.006,-0.4,1.0);
+  orb.x=e.clientX;orb.y=e.clientY;
+});
+['pointerup','pointercancel','lostpointercapture'].forEach(function(n){
+  cv.addEventListener(n,function(e){if(e.pointerId===orb.id){orb.id=null;orb.move=0;}});
+});
 function updateCamera(dt){
   const c=car,speed=c.speed;
   if(garageOpen){
@@ -1963,7 +2032,7 @@ function updateCamera(dt){
   const wgt=(c.u>0.5)?0.9*smooth(3,10,speed):0;
   const vang=speed>0.3?Math.atan2(vz,vx):c.psi;
   const target=c.psi+wgt*wrapPi(vang-c.psi);
-  if(!camS.ready){camS.yaw=target;camS.yawV=0;camS.tPrev=target;camS.tRate=0;camS.back=0;camS.rev=0;camS.ready=true;}
+  if(!camS.ready){camS.yaw=target;camS.yawV=0;camS.tPrev=target;camS.tRate=0;camS.back=0;camS.rev=0;camS.ready=true;orb.yaw=0;orb.pitch=0;orb.move=0;}
   if(c.u>0.5)camS.back=0;else if(c.u<-0.5)camS.back=gearR?1:camS.back;
   camS.tRate+=(wrapPi(target-camS.tPrev)/dt-camS.tRate)*(1-Math.exp(-dt/0.18));
   camS.tPrev=target;
@@ -1984,7 +2053,14 @@ function updateCamera(dt){
   const look=clamp(0.20*speed,0,5.5);
   const tx=c.x+dx*look+lx*camS.side,tz=c.z+dz*look+lz*camS.side;
   const cx=c.x-dx*camS.dist+lx*camS.side*0.5,cz=c.z-dz*camS.dist+lz*camS.side*0.5;
-  setCam(cx,camS.h,cz,tx,0.7,tz);
+  orb.move=(orb.id===null&&speed>1)?orb.move+dt:0;                  // en mouvement : plus de 1 m/s (3,6 km/h)
+  if(orb.move>=2){const k=Math.exp(-dt*3);orb.yaw*=k;orb.pitch*=k;}
+  if(orb.yaw||orb.pitch){
+    const ox=cx-c.x,oz=cz-c.z,oy=camS.h-0.7,hr=Math.hypot(ox,oz),r=Math.hypot(hr,oy);
+    const az=Math.atan2(oz,ox)+orb.yaw,el=clamp(Math.atan2(oy,hr)+orb.pitch,0.03,1.3);
+    const free=clamp((Math.abs(orb.yaw)+Math.abs(orb.pitch))/0.5,0,1);      // vue tournée : on vise la voiture
+    setCam(c.x+Math.cos(az)*Math.cos(el)*r,0.7+Math.sin(el)*r,c.z+Math.sin(az)*Math.cos(el)*r,lerp(tx,c.x,free),0.7,lerp(tz,c.z,free));
+  }else setCam(cx,camS.h,cz,tx,0.7,tz);
   const hfov=(72+clamp(speed,0,30)*0.1)*Math.PI/180;
   FOC=Math.min(W,H*1.6)/(2*Math.tan(hfov/2));
 }
@@ -1999,7 +2075,9 @@ window.addEventListener('keydown',function(e){
   if(garageOpen&&(e.code==='ArrowLeft'||e.code==='ArrowRight')&&gMain.hidden===false&&!brandOpen){stepCar2(e.code==='ArrowLeft'?-1:1);e.preventDefault();return;}
   if(e.code==='KeyC'&&!garageOpen){applyCar((curCar+1)%CARS.length,0,true);return;}
   if(e.code==='KeyR'){resetCar();return;}
-  if(e.code==='KeyE'&&!e.repeat&&!garageOpen){setGear(!gearR);return;}
+  if(e.code==='KeyE'&&!e.repeat&&!garageOpen){if(!manual)setGear(!gearR);return;}
+  if(e.code==='KeyM'&&!e.repeat&&!garageOpen){setMode(!manual);return;}
+  if((e.code==='KeyV'||e.code==='KeyB')&&!e.repeat){shift(e.code==='KeyV'?1:-1);return;}
   if(e.code==='KeyL'&&!e.repeat){lampTap();return;}
   const k=KEYMAP[e.code];if(k){keys[k]=true;e.preventDefault();}
 });
@@ -2021,14 +2099,61 @@ function bindHold(el,name){
   const rel=function(e){ids.delete(e.pointerId);upd();};
   el.addEventListener('pointerup',rel);el.addEventListener('pointercancel',rel);el.addEventListener('lostpointercapture',rel);
 }
-let gearR=0;
+/* boîte manuelle : balayage sur une pédale tenue (haut = rapport supérieur, bas = inférieur), sans la relâcher.
+   once : un seul rapport par appui (accélérateur). Sinon, revenir au point de départ réarme, et ce retour ne compte pas. */
+function bindSwipe(el,once){
+  const pts=new Map();
+  el.addEventListener('pointerdown',function(e){pts.set(e.pointerId,{y:e.clientY,armed:true});});
+  el.addEventListener('pointermove',function(e){
+    const p=pts.get(e.pointerId);if(!p||!manual)return;
+    const dy=e.clientY-p.y;
+    if(p.armed&&Math.abs(dy)>28){p.armed=false;shift(dy<0?1:-1);}
+    else if(!p.armed&&!once&&Math.abs(dy)<12)p.armed=true;
+  });
+  ['pointerup','pointercancel','lostpointercapture'].forEach(function(n){el.addEventListener(n,function(e){pts.delete(e.pointerId);});});
+}
+let gearR=0,manual=false,sel=1;                     // sel : -1 = R, 0 = point mort, 1 à 5
 const kdr=document.getElementById('kdr');
-function setGear(r){gearR=r?1:0;kdr.textContent=gearR?'R':'D';kdr.classList.toggle('rev',!!gearR);}
+function showGear(){
+  if(manual)kdr.innerHTML='<small>▲</small><span>M '+(sel<0?'R':sel||'N')+'</span><small>▼</small>';
+  else kdr.textContent=gearR?'R':'D';
+  kdr.classList.toggle('rev',!!gearR);
+}
+function setGear(r){gearR=r?1:0;if(manual)sel=gearR?-1:1;showGear();}
+function setMode(m){
+  manual=m;
+  if(m)sel=gearR?-1:(car.speed<1.5?1:car.gear+1);
+  showGear();
+}
+function shift(d){
+  if(!manual||garageOpen)return;
+  const n=clamp(sel+d,-1,P.gr.length);
+  if(n===-1&&sel!==-1&&car.speed>1.5)return;          // la marche arrière ne s'enclenche qu'à l'arrêt
+  sel=n;gearR=n<0?1:0;showGear();
+}
+/* bouton : appui court = D/R (auto), appui long = auto/manuel, glissement haut/bas = rapport (manuel) */
+let gb=null;
+function gbEnd(tapOk){if(!gb)return;clearTimeout(gb.t);if(tapOk&&!gb.done&&!manual)setGear(!gearR);gb=null;kdr.classList.remove('down');}
+kdr.addEventListener('pointerdown',function(e){
+  e.preventDefault();if(gb)return;
+  gb={id:e.pointerId,y:e.clientY,done:false,t:setTimeout(function(){if(gb&&!gb.done){gb.done=true;setMode(!manual);}},600)};
+  kdr.classList.add('down');try{kdr.setPointerCapture(e.pointerId);}catch(_){}
+});
+kdr.addEventListener('pointermove',function(e){
+  if(!gb||e.pointerId!==gb.id||gb.done)return;
+  const dy=e.clientY-gb.y;
+  if(Math.abs(dy)>18){gb.done=true;clearTimeout(gb.t);shift(dy<0?1:-1);}
+});
+kdr.addEventListener('pointerup',function(e){if(gb&&e.pointerId===gb.id)gbEnd(true);});
+['pointercancel','lostpointercapture'].forEach(function(n){kdr.addEventListener(n,function(e){if(gb&&e.pointerId===gb.id)gbEnd(false);});});
+kdr.addEventListener('contextmenu',function(e){e.preventDefault();});
 bindHold(document.getElementById('kg'),'gas');
+bindSwipe(document.getElementById('kg'),true);
+bindSwipe(document.getElementById('kb'),false);
 bindHold(document.getElementById('kb'),'brake');
 bindHold(document.getElementById('khb'),'hb');
 bindHold(document.getElementById('kck'),'ck');
-kdr.addEventListener('pointerdown',function(e){e.preventDefault();setGear(!gearR);});
+
 (function(){
   const pad=document.getElementById('steer'),kl=document.getElementById('kl'),kr=document.getElementById('kr');
   const ptr=new Map();
@@ -2068,7 +2193,7 @@ function readInput(dt){
   ctl.thr+=clamp(g-ctl.thr,-10*dt,6*dt);
   ctl.brk+=clamp(b-ctl.brk,-10*dt,1.8*dt);   // pédale progressive : ~0,5 s pour atteindre le blocage, relâchement rapide
   ctl.hb+=clamp(h-ctl.hb,-8*dt,30*dt);
-  simIn.steer=ctl.steer;simIn.thr=ctl.thr;simIn.brk=ctl.brk;simIn.hb=ctl.hb;simIn.ck=ck;simIn.rev=gearR;
+  simIn.steer=ctl.steer;simIn.thr=ctl.thr;simIn.brk=ctl.brk;simIn.hb=ctl.hb;simIn.ck=ck;simIn.rev=gearR;simIn.man=manual;simIn.sel=sel;
 }
 function resetCar(){
   setGear(0);
@@ -2076,7 +2201,7 @@ function resetCar(){
   Object.assign(car,newCar(START[0],START[1],START[2]));car.tE=tE;
   camS.ready=false;
   for(let i=0;i<SMOKE_N;i++)smoke[i].on=false;
-  clearSkids();slipS=0;resetFence();resetCones();visSteer=0;
+  clearSkids();slipS=0;slipF[0]=slipF[1]=0;resetFence();resetCones();visSteer=0;
 }
 
 /* ================= Boucle principale ================= */
@@ -2163,7 +2288,7 @@ function sfxUpdate(){
   /* pneus : glisse latérale, patinage et blocage */
   const spd=c.speed;let lon=0;
   for(let i=0;i<4;i++)lon=Math.max(lon,Math.abs(c.wq[i]*P.rw-c.u));
-  const sq=Math.max(clamp((slipS-0.08)/0.6,0,1),clamp((lon-2.5)/9,0,1));
+  const sq=Math.max(clamp((slipS-0.08)/0.6,0,1),clamp((lon-2.5)/9,0,1),0.6*clamp((Math.max(slipF[0],slipF[1])-0.12)/0.6,0,1));
   set(s.ty1.g.gain,sq*0.55,0.05);set(s.ty2.g.gain,sq*sq*0.4,0.05);
   set(s.ty1.f.frequency,780+spd*6+Math.sin(t*23)*40);set(s.ty2.f.frequency,1250+spd*9+Math.sin(t*31)*70);
   set(s.wind.g.gain,Math.min(0.5,spd*spd/6000),0.15);set(s.wind.f.frequency,300+spd*22,0.15);
@@ -2433,7 +2558,7 @@ const eGear=document.getElementById('egear');
 function updateInfo(now){
   const c=car,r=clamp(c.rpm/(P.lim*1.04),0,1);
   if(Math.abs(r-infoRpm)>0.002){infoRpm=r;eRpm.style.transform='scaleX('+r.toFixed(3)+')';}
-  eGear.textContent=gearR?'R':(c.gear+1);
+  eGear.textContent=gearR?'R':(manual&&sel===0?'N':c.gear+1);
   if(now-infoT>=500){
     infoT=now;
     eWh.textContent=Math.round(Math.abs(c.wL+c.wR)*0.5*P.rw*3.6);

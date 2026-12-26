@@ -202,6 +202,12 @@ html{touch-action:none}
 #ksnd .mute,#ksnd.off .son{display:none}
 #ksnd.off .mute{display:inline}
 .hbcol{display:flex;flex-direction:column;gap:var(--gap)}
+/* paysage peu haut (iPhone avec les barres de Safari) : touches réduites, phares à côté du frein à main */
+@media (max-height:500px) and (min-aspect-ratio:1/1){
+  :root{--k:clamp(52px,min(20vmin,12vw),90px);--gap:clamp(10px,3.6vmin,18px);--edge:clamp(10px,3.6vmin,18px)}
+  .hbcol{flex-direction:row;align-items:flex-end}
+  .lbtn{width:calc(var(--k)*.8);height:calc(var(--k)*.62)}
+}
 .etmp .t90{position:absolute;top:-3px;bottom:-3px;left:calc(50% - 1px);width:2px;background:#ffd24a;box-shadow:0 0 0 1px rgba(12,15,19,.7)}
 </style>
 

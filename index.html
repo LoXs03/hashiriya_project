@@ -268,7 +268,7 @@ html{touch-action:none}
   <div class="pedals">
     <div class="aux">
       <button class="key gearbtn" id="kdr" type="button" aria-label="Boîte : D marche avant, R marche arrière">D</button>
-      <div class="hbcol"><button class="key lbtn" id="klamp" type="button" aria-label="Feux : appui pour allumer, double appui pour lever les phares" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M13 5c5 0 8 3 8 7s-3 7-8 7z"/><path d="M3 8h6M3 12h6M3 16h6"/></svg></button><button class="key hb" id="khb" type="button" aria-label="Frein à main"><svg viewBox="0 0 40 28"><path d="M8 4a14 14 0 0 0 0 20M32 4a14 14 0 0 1 0 20"/><circle cx="20" cy="14" r="9"/><path d="M17 20v-12h4a3.4 3.4 0 0 1 0 6.8h-4"/></svg></button></div>
+      <div class="hbcol"><button class="key lbtn" id="klamp" type="button" aria-label="Feux : appui court pour allumer, appui long pour lever les phares" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M13 5c5 0 8 3 8 7s-3 7-8 7z"/><path d="M3 8h6M3 12h6M3 16h6"/></svg></button><button class="key hb" id="khb" type="button" aria-label="Frein à main"><svg viewBox="0 0 40 28"><path d="M8 4a14 14 0 0 0 0 20M32 4a14 14 0 0 1 0 20"/><circle cx="20" cy="14" r="9"/><path d="M17 20v-12h4a3.4 3.4 0 0 1 0 6.8h-4"/></svg></button></div>
     </div>
     <button class="key ck" id="kck" type="button" aria-label="Clutch kick (coup d'embrayage)"><svg viewBox="0 0 28 26"><path d="M19 1l-5 9"/><rect x="4" y="10" width="20" height="14" rx="4"/><path d="M9 15h10M9 19h10"/></svg></button>
     <button class="key brake" id="kb" type="button" aria-label="Frein"><svg viewBox="0 0 24 34"><rect x="4" y="3" width="16" height="28" rx="4"/><path d="M8 10h8M8 16h8M8 22h8"/></svg></button>
@@ -740,9 +740,9 @@ function stepCar(c,inp,dt){
   c.psi+=c.w*dt;
 }
 
-/* ---- Grillage : rectangle de 200 x 100 m. Grillage à simple torsion : il cède (ressort amorti), rend très peu d'énergie,
+/* ---- Grillage : rectangle de 140 x 100 m. Grillage à simple torsion : il cède (ressort amorti), rend très peu d'énergie,
    accroche la carrosserie (frottement élevé) et garde une déformation. Butée aux poteaux à 1,5 m de flèche. ---- */
-const PX=100,PZ=50;
+const PX=70,PZ=50;
 let CIRC=[1.23,-0.07,-1.37],CR=0.84;
 const FK=180000,FC=12000,FREB=0.12,FMU=0.6,FMAX=1.5;
 let fenceHit=null;                             // rappel visuel : (côté, position le long du côté, flèche)
@@ -893,7 +893,7 @@ fenceHit=function(si,t,pen){
 };
 function resetFence(){PANELS.forEach(function(l){l.forEach(function(s){if(s.def){s.def=0;buildPanel(s);}});});}
 
-/* ---- Plots de 50 cm (1,2 kg) : épingle à 180° au bout est, rayon 35 m, un plot tous les 14 m ---- */
+/* ---- Plots de 50 cm (1,2 kg) : épingle à 180° au bout est, rayon 28 m, un plot tous les 15 m ---- */
 const CONES=[],CONE_M=1.2,CONE_R=0.18;
 function buildCone(c){
   const s=c.s,loc=[],idx=[];
@@ -919,14 +919,14 @@ function buildCone(c){
 }
 function restCone(c){c.x=c.x0;c.z=c.z0;c.y=0;c.vx=0;c.vy=0;c.vz=0;c.th=0;c.w=0;c.a=0;c.down=false;buildCone(c);}
 function resetCones(){CONES.forEach(restCone);}
-for(let i=0;i<9;i++){
-  const t=-Math.PI/2+i*Math.PI/8;
-  const c={x0:55+35*Math.cos(t),z0:35*Math.sin(t),s:{d:0,k:0,r:2}};
+for(let i=0;i<7;i++){
+  const t=-Math.PI/2+i*Math.PI/6;
+  const c={x0:32+28*Math.cos(t),z0:28*Math.sin(t),s:{d:0,k:0,r:2}};
   restCone(c);CONES.push(c);WALL_SOLIDS.push(c.s);
 }
-/* ---- Muret béton de séparation (profil GBA : 0,80 m de haut, 0,60 m au pied), 20 m au centre de la largeur,
+/* ---- Muret béton de séparation (profil GBA : 0,80 m de haut, 0,60 m au pied), 14 m au centre de la largeur,
    à partir de 20 m après le dernier plot (virage à droite) ---- */
-const MUR={x0:15,x1:35,z:0,hw:0.30};
+const MUR={x0:0,x1:14,z:0,hw:0.30};
 (function(){
   const prof=[[-0.30,0],[-0.30,0.08],[-0.21,0.25],[-0.11,0.80],[0.11,0.80],[0.21,0.25],[0.30,0.08],[0.30,0]],n=prof.length;
   for(let x=MUR.x0;x<MUR.x1-0.1;x+=2){
@@ -975,18 +975,15 @@ function collideWall(c){
   murTouch=true;
 }
 
-/* ---- Suite après le muret : gauche serré (rayon 14 m) puis long droite (rayon 44 m) qui passe à 6 m du grillage et finit
-   au centre de la largeur ; la voiture roule entre ces plots et le grillage, un plot tous les 13 m ---- */
+/* ---- Suite après le muret : gauche (rayon 20 m, 90°), 13 m de ligne droite, puis épingle à droite indiquée par un groupe
+   compact de 5 plots autour desquels on tourne (trajectoire : rayon 9 m) ---- */
+const CONE_LINE=[];
 (function(){
-  const R1=14,R2=44,cx2=15-Math.sqrt((R1+R2)*(R1+R2)-R1*R1),a1=Math.atan2(R1,cx2-15),a2=a1-Math.PI;
-  const L1=R1*(a1-Math.PI/2),L=L1+R2*(a2+Math.PI);
-  for(let i=1;i<=11;i++){
-    const d=i*L/11;let x,z;
-    if(d<L1){const t=Math.PI/2+d/R1;x=15+R1*Math.cos(t);z=-R1+R1*Math.sin(t);}
-    else{const t=a2-(d-L1)/R2;x=cx2+R2*Math.cos(t);z=R2*Math.sin(t);}
-    const c={x0:x,z0:z,s:{d:0,k:0,r:2}};restCone(c);CONES.push(c);WALL_SOLIDS.push(c.s);
-  }
+  const arc=function(ax,az,R,a,b,n,first){for(let k=first;k<=n;k++){const t=a+(b-a)*k/n;CONE_LINE.push([ax+R*Math.cos(t),az+R*Math.sin(t)]);}};
+  arc(MUR.x0,-20,20,Math.PI/2,Math.PI,3,1);
+  arc(MUR.x0-26,-33,5.5,0,-Math.PI,4,0);
 })();
+CONE_LINE.forEach(function(q){const c={x0:q[0],z0:q[1],s:{d:0,k:0,r:2}};restCone(c);CONES.push(c);WALL_SOLIDS.push(c.s);});
 /* choc voiture (rectangle 4,2 x 1,62 m) contre plot, puis vol, glissade et bascule */
 function stepCones(car,dt){
   const cp=Math.cos(car.psi),sp=Math.sin(car.psi);
@@ -1035,13 +1032,13 @@ function stepCones(car,dt){
 
 /* Bandes d'enrobé de 5 m (passes du finisseur) : teintes très proches, repères de vitesse sans marquage */
 const QAT=[[],[],[]];
-for(let j=0;j<20;j++)for(let i=0;i<10;i++){
+for(let j=0;j<20;j++)for(let i=0;i<7;i++){
   const z0=-PZ+j*5,x0=-PX+i*20,t=((j*7+(i>>2)*3)%5)%3;
   QAT[t].push(x0,z0,x0+20,z0,x0+20,z0+5,x0,z0+5);
 }
 
 /* Départ : côté gauche de la piste, plein est, face au virage des plots */
-const START=[-40,35,0];
+const START=[-25,24,0];
 
 /* ================= Rendu : projection perspective maison sur Canvas 2D ================= */
 const cv=document.getElementById('scene');
@@ -1507,7 +1504,10 @@ function paintAtlas(g,white,black){
     g.beginPath();const seam=P([[0.68,0.93],[0.64,0.30],[-0.56,0.30],[-0.57,0.95]]);seam.forEach(function(p,i){if(i)g.lineTo(p[0],p[1]);else g.moveTo(p[0],p[1]);});g.stroke();
     band(-0.47,-0.33,0.775,0.805,TRIM);                              // poignée
     band(1.90,2.04,0.565,0.635,'#e8952c');                           // répétiteur avant
-    band(-2.10,-1.93,0.64,0.80,'#b5271d');                           // retour de feu arrière
+    band(-2.15,-1.955,0.640,0.832,TRIM);                             // retour de feu arrière, dans le prolongement de la face
+    band(-2.15,-1.972,0.657,0.799,'#d9822a');
+    for(let x=-2.10;x<-1.98;x+=0.018)band(x,x+0.004,0.657,0.799,'rgba(0,0,0,0.18)');
+    band(-2.15,-1.972,0.725,0.731,TRIM);
     g.fillStyle=SILVER;g.fillRect(X(-0.66)-54,Y(0.475),108,24);text('TWINCAM 16',X(-0.66),Y(0.438),19,TRIM,100);
     band(-1.58,-1.50,0.80,0.86,'rgba(20,22,26,0.45)');               // trappe
     for(const x of[-1.74,1.74])band(x-0.006,x+0.006,0.30,0.80,'rgba(10,11,13,0.6)');   // joints des pare-chocs
@@ -1519,10 +1519,10 @@ function paintAtlas(g,white,black){
     poly(sym([[0.70,0.70],[2.16,0.66]]),black);
     g.strokeStyle='rgba(150,155,160,0.35)';g.lineWidth=3;
     g.strokeStyle='rgba(175,180,188,0.6)';g.lineWidth=5;
-    for(const s of[-1,1])g.strokeRect(X(1.79),Y(s>0?0.385:-0.675),0.235*PPM,0.29*PPM);      // trappes des phares
+    for(const s of[-1,1])g.strokeRect(X(1.79),Y(s>0?0.385:-0.675),0.30*PPM,0.29*PPM);      // trappes des phares
     g.strokeStyle='rgba(150,155,160,0.45)';g.lineWidth=4;
     for(const s of[-1,1]){g.beginPath();g.moveTo(X(0.70),Y(s*0.66));g.lineTo(X(2.04),Y(s*0.70));g.stroke();}   // joints du capot
-    g.fillStyle='#08090a';for(let k=0;k<3;k++)g.fillRect(X(1.955+k*0.028),Y(-0.34),0.012*PPM,0.68*PPM);   // ouïes entre les phares
+    g.fillStyle='#08090a';for(let k=0;k<3;k++)g.fillRect(X(1.99+k*0.028),Y(-0.34),0.012*PPM,0.68*PPM);   // ouïes entre les phares
     poly(sym([[0.06,0.555],[0.64,0.675]]),GLASS,TRIM,13);
     poly(sym([[-1.66,0.57],[-0.93,0.53]]),GLASS,TRIM,15);
     g.strokeStyle='rgba(30,34,40,0.5)';g.lineWidth=4;g.strokeRect(X(-0.55),Y(-0.34),0.44*PPM,0.68*PPM);
@@ -1551,13 +1551,13 @@ function paintAtlas(g,white,black){
     box(-0.77,0.77,0.64,0.832,TRIM);
     for(const s of[-1,1]){
       const L=function(a,b,y0,y1,c){box(s>0?a:-b,s>0?b:-a,y0,y1,c);};
-      L(0.30,0.75,0.650,0.806,'#8f949a');                                  // jonc de l'optique
-      L(0.308,0.600,0.657,0.799,'#8e1712');L(0.600,0.742,0.657,0.799,'#d9822a');
+      L(0.30,0.80,0.650,0.806,'#8f949a');                                  // jonc de l'optique
+      L(0.308,0.600,0.657,0.799,'#8e1712');L(0.600,0.80,0.657,0.799,'#d9822a');
       L(0.410,0.500,0.657,0.726,'#d3d7da');                                // feu de recul
-      for(let l=0.308;l<0.742;l+=0.018)L(l,l+0.004,0.657,0.799,'rgba(0,0,0,0.18)');      // stries du verre
+      for(let l=0.308;l<0.80;l+=0.018)L(l,l+0.004,0.657,0.799,'rgba(0,0,0,0.18)');      // stries du verre
       for(const l of[0.410,0.500])L(l-0.004,l+0.004,0.657,0.799,'#2a0907');
       L(0.600-0.005,0.600+0.005,0.657,0.799,TRIM);
-      L(0.308,0.742,0.725,0.731,TRIM);
+      L(0.308,0.80,0.725,0.731,TRIM);
     }
     box(-0.26,0.26,0.62,0.80,'#1b1d21');
     text('TOYOTA',X(0),Y(0.775),22,'#e8e8e4',120);
@@ -1674,8 +1674,10 @@ function buildBody(){
   /* arrière : bouclier en saillie, filet argent, casquette des feux, logement de plaque */
   B.box(-2.165,-2.09,0.40,0.595,-0.775,0.775,bump);
   B.box(-2.175,-2.11,0.475,0.505,-0.76,0.76,silver);
-  B.box(-2.125,-2.09,0.832,0.852,-0.775,0.775,rub);
-  B.box(-2.125,-2.09,0.625,0.645,-0.775,0.775,rub);
+  B.box(-2.118,-2.09,0.825,0.845,-0.752,0.752,rub);                      // cadre continu : face arrière puis flancs
+  B.box(-2.118,-2.09,0.632,0.652,-0.752,0.752,rub);
+  strip(B,-2.108,-1.955,0.825,0.845,0.008,'#0f1012',2);
+  strip(B,-2.108,-1.955,0.632,0.652,0.008,'#0f1012',2);
   for(const s of[-1,1]){
     B.box(-2.118,-2.095,0.645,0.832,s*0.278,s*0.296,rub);
     B.box(-2.118,-2.095,0.66,0.695,s*0.17,s*0.21,{col:rgb('#30343a'),mat:2});   // éclaireurs de plaque
@@ -1721,7 +1723,7 @@ function strip(B,x0,x1,y0,y1,off,col,mat){
 function hoodY(x,l){const w=prof(P_HW,x),t=prof(P_TOP,x),a=Math.abs(l),m=w*0.62;
   return a<m?t+0.034-0.012*a/m:t+0.022*Math.max(0,1-(a-m)/(w-0.05-m));}
 /* Position ouverte : P charnière arrière, F nez du volet, G base de l'optique (verticale). La fermeture tourne autour de P. */
-const POP={x0:1.79,len:0.235,angle:0.66,l0:0.385,l1:0.675};
+const POP={x0:1.79,len:0.30,angle:0.55,l0:0.385,l1:0.675};
 POP.y0=hoodY(POP.x0,0.5);
 POP.slope=Math.atan2(hoodY(POP.x0+POP.len,0.5)-POP.y0,POP.len);
 POP.fx=POP.x0+POP.len*Math.cos(POP.slope+POP.angle);
@@ -1731,7 +1733,7 @@ function buildPopups(){
   const lid={view:V_T,mat:2},fwd=function(){return[1,0,0];},up=function(){return[-0.3,1,0];};
   for(const s of[-1,1]){
     const a=s*POP.l0,b=s*POP.l1,P=function(l){return[x0,hoodY(x0,l)+0.005,l];},F=function(l){return[fx,fy,l];};
-    const G=function(l){return[fx,hoodY(fx,l)-0.012,l];};
+    const G=function(l){return[fx,0.680,l];};
     B.quad(P(a),P(b),F(b),F(a),Object.assign({ref:up},lid));                 // dessus, couleur du capot
     for(const e of[[a,-s],[b,s]])B.tri(P(e[0]),F(e[0]),G(e[0]),Object.assign({ref:function(){return[0,0,e[1]];}},body));
     B.quad(G(a),G(b),F(b),F(a),Object.assign({ref:fwd},body));               // cerclage de l'optique
@@ -1741,7 +1743,7 @@ function buildPopups(){
 function buildLens(on){
   const B=new Builder(),x=POP.fx+0.003,u0=on?1380:1100,v0=1460;
   for(const s of[-1,1]){
-    const c=s*(POP.l0+POP.l1)/2,h=(POP.l1-POP.l0)/2-0.018,y0=hoodY(POP.fx,c)+0.006,y1=POP.fy-0.014;
+    const c=s*(POP.l0+POP.l1)/2,h=(POP.l1-POP.l0)/2-0.018,y0=0.692,y1=POP.fy-0.014;
     const uv=function(p){return[(u0+(0.5-(p[2]-c)/(2*h))*256)/AT,(v0+(y1-p[1])/(y1-y0)*144)/AT];};
     B.quad([x,y0,c-h],[x,y0,c+h],[x,y1,c+h],[x,y1,c-h],{uv:uv,mat:on?3:2,ref:function(){return[1,0,0];}});
   }
@@ -1884,13 +1886,14 @@ let lightLv=2,tapT=0;
 function showLights(){klamp.classList.toggle('on',lightLv>0);klamp.setAttribute('aria-pressed',lightLv?'true':'false');}
 function cycleLights(){lightLv=(lightLv+1)%(popTarget?3:2);showLights();}
 function togglePopups(){popTarget=popTarget?0:1;if(popTarget&&lightLv===1)lightLv=2;else if(!popTarget&&lightLv===2)lightLv=1;showLights();}
-/* un appui : cycle des feux (après le délai de double appui) ; deux appuis : volets */
-function lampTap(){
-  if(tapT){clearTimeout(tapT);tapT=0;togglePopups();return;}
-  tapT=setTimeout(function(){tapT=0;cycleLights();},280);
-}
-klamp.addEventListener('pointerdown',function(e){e.preventDefault();lampTap();});
-klamp.addEventListener('click',function(e){if(e.detail===0)lampTap();});   // activation au clavier
+/* appui court : cycle des feux (au relâchement) ; appui long de 0,5 s : lever ou baisser les phares */
+klamp.addEventListener('pointerdown',function(e){
+  e.preventDefault();try{klamp.setPointerCapture(e.pointerId);}catch(_){}
+  clearTimeout(tapT);tapT=setTimeout(function(){tapT=0;togglePopups();},500);
+});
+klamp.addEventListener('pointerup',function(){if(tapT){clearTimeout(tapT);tapT=0;cycleLights();}});
+klamp.addEventListener('pointercancel',function(){clearTimeout(tapT);tapT=0;});
+klamp.addEventListener('click',function(e){if(e.detail===0)cycleLights();});   // activation au clavier
 function updatePopups(dt){POPUP_OPEN+=(popTarget-POPUP_OPEN)*(1-Math.exp(-dt*7));}
 function setDetail(hi){detailHi=hi;}
 /* ---- Lumière : allumée une fois le volet presque ouvert, éteinte dès qu'on referme ---- */
